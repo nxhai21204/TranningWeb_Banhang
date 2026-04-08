@@ -1,16 +1,15 @@
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
 from typing import Optional, List
 
 from app.models.product import Product, ProductImage
 from app.models.product_variant import ProductVariant
-from app.models.inventory import Inventory
 from app.schemas.product import ProductCreate, ProductUpdate
+
 
 class ProductService:
 
     # =========================================================
-    # Lấy danh sách sản phẩm + stock từng variant
+    # Lấy danh sách sản phẩm + variants
     # =========================================================
     def list(
         self,
@@ -24,27 +23,24 @@ class ProductService:
     ) -> List[Product]:
 
         qset = db.query(Product).options(
-            joinedload(Product.variants),
-            joinedload(Product.images)
+            joinedload(Product.variants),    # load tất cả biến thể
+            joinedload(Product.images)       # load hình ảnh
         )
 
         if category_id:
             qset = qset.filter(Product.category_id == category_id)
+
         if q:
             qset = qset.filter(Product.name.ilike(f"%{q}%"))
 
         products = qset.offset(skip).limit(limit).all()
 
-        # --- Tính stock từ Inventory cho từng variant ---
-        for product in products:
-            for variant in product.variants:
-                total_stock = db.query(
-                    func.coalesce(func.sum(Inventory.quantity), 0)
-                ).filter(Inventory.product_variant_id == variant.id).scalar()
-                variant.stock = total_stock
-                variant.price = product.price
+        # GIÁ BIẾN THỂ = GIÁ PRODUCT
+        for p in products:
+            for v in p.variants:
+                v.price = p.price
 
-        # --- Lọc theo size / color ---
+        # Lọc theo thuộc tính variant
         if size or color:
             filtered = []
             for p in products:
@@ -63,7 +59,7 @@ class ProductService:
         return products
 
     # =========================================================
-    # Lấy 1 sản phẩm theo ID + stock từng variant
+    # Lấy chi tiết 1 sản phẩm
     # =========================================================
     def get(self, db: Session, product_id: int) -> Optional[Product]:
         product = (
@@ -73,20 +69,14 @@ class ProductService:
             .first()
         )
 
-        if not product:
-            return None
-
-        for variant in product.variants:
-            total_stock = db.query(
-                func.coalesce(func.sum(Inventory.quantity), 0)
-            ).filter(Inventory.product_variant_id == variant.id).scalar()
-            variant.stock = total_stock
-            variant.price = product.price
+        if product:
+            for v in product.variants:
+                v.price = product.price
 
         return product
 
     # =========================================================
-    # Tạo sản phẩm (không tạo biến thể)
+    # Tạo sản phẩm (không tạo variant)
     # =========================================================
     def create(self, db: Session, data: ProductCreate):
         product_data = data.model_dump(exclude={"variants"}, exclude_none=True)
@@ -97,15 +87,21 @@ class ProductService:
         return product
 
     # =========================================================
-    # Update sản phẩm (không update variant ở đây)
+    # Update sản phẩm (không động đến variants)
     # =========================================================
     def update(self, db: Session, product_id: int, data: ProductUpdate):
         product = self.get(db, product_id)
         if not product:
             return None
-        product_data = data.model_dump(exclude={"variants", "images"}, exclude_unset=True)
+
+        product_data = data.model_dump(
+            exclude={"variants", "images"},
+            exclude_unset=True
+        )
+
         for k, v in product_data.items():
             setattr(product, k, v)
+
         db.commit()
         db.refresh(product)
         return product

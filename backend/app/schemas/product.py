@@ -1,10 +1,12 @@
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, List
+from datetime import datetime
 
 class ProductVariantCreate(BaseModel):
     size: str = Field(..., description="Kích thước")
     color: str = Field(..., description="Màu")
-    quantity: int = Field(0, ge=0, description="Số lượng khởi tạo")
+    stock: int = Field(0, ge=0, description="Số lượng khởi tạo")
+
 
 class ProductVariantRead(BaseModel):
     id: int
@@ -12,18 +14,21 @@ class ProductVariantRead(BaseModel):
     size: str
     color: str
     stock: int
+    price: float
 
     class Config:
         orm_mode = True
 
+
 class ProductImageCreate(BaseModel):
-    url: str
+    image_url: str
     is_main: Optional[bool] = False
 
 class ProductImageRead(BaseModel):
     id: int
     url: str
-    is_main: Optional[bool] = False
+    is_main: bool
+
     model_config = ConfigDict(from_attributes=True)
 
 class ProductCreate(BaseModel):
@@ -36,16 +41,18 @@ class ProductCreate(BaseModel):
 class ProductRead(BaseModel):
     id: int
     name: str
-    description: Optional[str] = None
+    description: Optional[str]
     price: float
     category_id: int
-    thumbnail: Optional[str] = None
-    variants: List[ProductVariantRead] = []
-    images: List[ProductImageRead] = []
-
-    total_stock: int  # thêm trường tổng stock
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    main_image: Optional[str]
+    images: List[ProductImageRead]
+    variants: List[ProductVariantRead]
+    total_stock: int
 
     model_config = ConfigDict(from_attributes=True)
+
 
 class ProductUpdate(BaseModel):
     name: Optional[str] = None

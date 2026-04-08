@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 
-# Cần import Security để sử dụng cho Bearer scheme
+# import Security để sử dụng cho Bearer scheme
 from fastapi import Depends, HTTPException, status, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from passlib.context import CryptContext
 
 from app.database.engine import SessionLocal
 from app.models.user import User
-# 💡 Cần import settings từ app.core.config để đọc cấu hình
+# import settings từ app.core.config để đọc cấu hình
 from app.core.config import settings
 
 # =========================
@@ -105,28 +105,3 @@ def get_current_user(
     return user
 
 
-def require_active_user(current_user: User = Depends(get_current_user)) -> User:
-    if not getattr(current_user, "is_active", True):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Inactive user",
-        )
-    return current_user
-
-
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    if getattr(current_user, "role", "") != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
-    return current_user
-
-
-def require_manager(current_user: User = Depends(get_current_user)) -> User:
-    if getattr(current_user, "role", "") not in ["admin", "manager"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Manager access required",
-        )
-    return current_user

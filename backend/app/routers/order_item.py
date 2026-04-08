@@ -6,7 +6,7 @@ from typing import List
 from app.database.session import get_db
 from app.models.order_item import OrderItem
 from app.schemas.order_item import OrderItemCreate, OrderItemUpdate, OrderItemResponse
-from app.core.security import require_admin
+from app.core.dependencies import require_admin
 
 # THAY ĐỔI: Đổi prefix thành /api/v1/order-items
 router = APIRouter(prefix="/api/v1/order-items", tags=["OrderItems"])

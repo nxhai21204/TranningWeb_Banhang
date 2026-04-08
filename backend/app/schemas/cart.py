@@ -1,51 +1,42 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List
-
 
 # =========================
 # INPUT SCHEMA
 # =========================
 
 class CartItemCreate(BaseModel):
-    product_variant_id: int
-    quantity: int
+    product_variant_id: int = Field(..., gt=0, description="ID biến thể sản phẩm")
+    quantity: int = Field(..., gt=0, description="Số lượng phải > 0")
 
-
-# Alias để tránh lỗi import cũ
 CartItemAdd = CartItemCreate
 
 
+class CartItemUpdate(BaseModel):
+    quantity: int = Field(..., gt=0, description="Số lượng phải > 0")
+
+
 # =========================
-# OUTPUT SCHEMAS
+# OUTPUT SCHEMA
 # =========================
 
-class CartItemRead(BaseModel):
+class CartItemResponse(BaseModel):
     id: int
     product_variant_id: int
+    product_name: str  # tên sản phẩm
+    size: str  # size của variant
+    color: str
     quantity: int
     price: float
+    subtotal: float
 
     class Config:
         orm_mode = True
 
-
-class CartRead(BaseModel):
-    id: int
-    user_id: int
-    items: List[CartItemRead]
-    total: float = 0.0
-
-    class Config:
-        orm_mode = True
-
-
-# =========================
-# RESPONSE FOR FE
-# (dùng cho /cart, /cart/add, /cart/remove)
-# =========================
 
 class CartResponse(BaseModel):
-    items: List[CartItemRead]
+    id: int                 # ✅ INT – KHÔNG UUID
+    items: List[CartItemResponse]
     total: float
 
     class Config:

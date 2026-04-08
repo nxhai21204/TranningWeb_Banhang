@@ -1,4 +1,4 @@
-# app/routers/auth.py
+# app/routers/auths.py
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database.session import get_db
@@ -49,24 +49,22 @@ def refresh(rq: RefreshRequest, db: Session = Depends(get_db)):
     return {"access_token": access_token, "refresh_token": new_refresh}
 
 # --- Login ---
-@router.post("/login", response_model=TokenSchema, summary="Đăng nhập")
+@router.post("/login", summary="Đăng nhập")
 def login(payload: UserLogin, db: Session = Depends(get_db)):
-    """
-    Đăng nhập bằng username hoặc email và mật khẩu.
-    Trả về access token nếu thành công.
-    """
     user = authenticate_user(db, payload.username_or_email, payload.password)
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Tên đăng nhập, email hoặc mật khẩu không đúng."
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản đã bị vô hiệu hóa."
+            status_code=401,
+            detail="Sai username/email hoặc password"
         )
 
     access_token = create_user_token(user)
-    return {"access_token": access_token, "token_type": "bearer"}
+    refresh_token = create_refresh_token(db, user)
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user_id": user.id
+    }
+

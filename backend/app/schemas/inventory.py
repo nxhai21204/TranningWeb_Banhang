@@ -30,7 +30,7 @@ class VariantInInventory(BaseModel):
 # Inventory Create
 # ============================
 class InventoryCreate(BaseModel):
-    quantity: int = Field(..., ge=1)
+    stock: int = Field(..., ge=1)
     type: str = Field(..., pattern="^(IN|OUT)$")
     note: Optional[str] = None
 
@@ -41,15 +41,16 @@ class InventoryCreate(BaseModel):
 class InventoryRead(BaseModel):
     id: int
     product_variant_id: int
-    quantity: int
+    stock: int
     type: str
     note: Optional[str] = None
     created_at: datetime
 
-    # Hiển thị variant khi trả dữ liệu
-    variant: VariantInInventory
+    # đổi tên này
+    product_variant: VariantInInventory
 
     model_config = ConfigDict(from_attributes=True)
+
 
 
 # ============================
@@ -57,4 +58,4 @@ class InventoryRead(BaseModel):
 # ============================
 
 class InventoryUpdate(BaseModel):
-    quantity: int = Field(..., ge=0)
+    stock: int = Field(..., ge=0)

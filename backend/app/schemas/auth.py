@@ -1,4 +1,4 @@
-# app/schemas/auth.py
+# app/schemas/auths.py
 from pydantic import BaseModel, EmailStr
 from typing import Literal, Optional
 
@@ -44,4 +44,7 @@ class UserResponse(BaseModel):
 # =============================
 class TokenSchema(BaseModel):
     access_token: str
-    token_type: str = "bearer"  # Mặc định là bearer
+    refresh_token: str
+    token_type: str = "bearer"
+    user_id: int
+

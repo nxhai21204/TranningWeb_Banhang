@@ -1,8 +1,8 @@
 # app/models/product.py
-from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 from app.database.base import Base
-from sqlalchemy.dialects.postgresql import UUID
 import uuid
 from app.models.mixins import TimestampMixin
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -14,16 +14,26 @@ class Product(Base):
     name = Column(String)
     description = Column(String, nullable=True)
     price = Column(Float)
-    # <-- sửa ở đây: thêm ForeignKey
-    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"))
+    category_id = Column(Integer, ForeignKey("categories.id"))
     thumbnail = Column(String, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
 
-    # Relationship
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),   # ✅ BẮT BUỘC
+        onupdate=func.now(),
+        nullable=False
+    )
+    category = relationship("Category", back_populates="products")
+
     variants = relationship(
         "ProductVariant",
         back_populates="product",
-        cascade="all, delete-orphan",
-        passive_deletes=True
+        cascade="all, delete-orphan"
     )
 
     images = relationship(
@@ -32,11 +42,19 @@ class Product(Base):
         cascade="all, delete-orphan"
     )
 
-    category = relationship("Category", back_populates="products")
+    @property
+    def main_image(self) -> str | None:
+        if self.images:
+            for img in self.images:
+                if img.is_main:
+                    return img.url
+            return self.images[0].url
+        return f"/static/uploads/{self.thumbnail}" if self.thumbnail else None
 
     @property
     def total_stock(self):
-        return sum(variant.stock for variant in self.variants)
+        return sum(v.stock for v in self.variants)
+
 
 class ProductImage(Base, TimestampMixin):
     __tablename__ = "product_images"
@@ -50,8 +68,10 @@ class ProductImage(Base, TimestampMixin):
 
     @property
     def url(self) -> str:
-        return f"/uploads/{self.image_url}" if self.image_url else ""
+        return f"/static/uploads/{self.image_url}" if self.image_url else ""
 
     @hybrid_property
     def total_stock(self):
-        return sum(variant.stock for variant in self.variants)
+        if self.product and self.product.variants:
+            return sum(v.stock for v in self.product.variants)
+        return 0

@@ -1,4 +1,3 @@
-# app/core/dependencies.py
 from fastapi import Depends, HTTPException, status
 from app.models.user import User
 from app.core.security import get_current_user # Giả định get_current_user nằm trong app.core.security

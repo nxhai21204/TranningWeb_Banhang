@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from app.database.session import get_db
 from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryResponse
-from app.core.security import require_admin
+from app.core.dependencies import require_admin
 from app.services.category_service import category_service
 
 router = APIRouter(prefix="/api/v1/categories", tags=["Categories"])

@@ -1,6 +1,5 @@
 # app/routers/products.py
 from sqlalchemy.orm import joinedload
-from app.models.inventory import Inventory
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Form
 from sqlalchemy.orm import Session
 from typing import List, Optional
@@ -61,11 +60,13 @@ async def create_product(
     description: str = Form(...),
     price: float = Form(...),
     category_id: int = Form(...),
-    images: Optional[List[UploadFile]] = None,
+    images: Optional[List[UploadFile]] = File(None),
     db: Session = Depends(get_db),
     admin_or_manager=Depends(require_manager)
 ):
-    # ====== Tạo product ======
+    # =====================
+    # 1. CREATE PRODUCT
+    # =====================
     payload_model = ProductCreate(
         name=name,
         description=description,
@@ -75,7 +76,9 @@ async def create_product(
 
     product = product_service.create(db, payload_model)
 
-    # ====== Upload image ======
+    # =====================
+    # 2. UPLOAD IMAGES
+    # =====================
     if images:
         new_images = []
 
@@ -83,27 +86,32 @@ async def create_product(
             ext = img.filename.split(".")[-1].lower()
 
             if ext not in ["png", "jpg", "jpeg", "gif"]:
-                raise HTTPException(400, f"Invalid file type: {img.filename}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid file type: {img.filename}"
+                )
 
             file_name = f"product-{product.id}-{uuid.uuid4()}.{ext}"
             data = BytesIO(await img.read())
 
-            image_url = storage_service.upload_file(
+            # ⚠️ KHÔNG content_type
+            storage_service.upload_file(
                 data,
-                object_name=file_name,
-                content_type=img.content_type
+                object_name=file_name
             )
 
             db_image = ProductImage(
                 product_id=product.id,
-                image_url=image_url,
+                image_url=file_name,   # ✅ CHỈ filename
                 is_main=(idx == 0)
             )
 
             db.add(db_image)
             new_images.append(db_image)
 
-        # Gắn thumbnail nếu có ảnh
+        # =====================
+        # 3. SET THUMBNAIL
+        # =====================
         if new_images:
             product.thumbnail = new_images[0].image_url
             db.add(product)

@@ -34,7 +34,7 @@ def register_user(db: Session, username: str, password: str, email: str, role: s
         username=username,
         hashed_password=hashed_pw,
         email=email,
-        role=role   # <-- thêm role
+        role=role
     )
     db.add(user)
     db.commit()

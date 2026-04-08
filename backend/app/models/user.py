@@ -10,9 +10,18 @@ class User(TimestampMixin, Base):
     username = Column(String(50), unique=True, nullable=False)
     email = Column(String(100), unique=True, nullable=False)
     hashed_password = Column(String, nullable=False)
-    role = Column(String(20), default="user") # user, admin, manager
+    role = Column(String(20), default="user")  # user, admin, manager
     is_active = Column(Boolean, default=True)
 
     # Quan hệ 1:n với orders
-    orders = relationship("Order", back_populates="user")
+    orders = relationship("Order", back_populates="user", cascade="all, delete-orphan")
+
+    # Quan hệ 1:1 với cart
     cart = relationship("Cart", back_populates="user", uselist=False)
+
+    # Quan hệ 1:n với refresh tokens
+    refresh_tokens = relationship(
+        "RefreshToken",
+        back_populates="user",
+        cascade="all, delete-orphan"
+    )

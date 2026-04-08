@@ -4,11 +4,10 @@ from decimal import Decimal
 
 from app.models.order import Order
 from app.models.order_item import OrderItem
-from app.models.inventory import Inventory
 from app.models.inventory_log import InventoryLog
 from app.models.product_variant import ProductVariant
 from app.models.product import Product
-
+from app.schemas.order import OrderRead, OrderItemRead
 
 class OrderService:
 
@@ -19,6 +18,35 @@ class OrderService:
         if not items:
             raise HTTPException(400, "Danh sách sản phẩm trống")
 
+        variants = {}
+
+        for it in items:
+            if it.quantity <= 0:
+                raise HTTPException(400, "Số lượng không hợp lệ")
+
+            # 🔴 LOCK variant để tránh race condition
+            variant = (
+                db.query(ProductVariant)
+                .filter(ProductVariant.id == it.product_variant_id)
+                .with_for_update()
+                .first()
+            )
+
+            if not variant:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Biến thể {it.product_variant_id} không tồn tại"
+                )
+
+            if variant.stock < it.quantity:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Hết hàng: {variant.size} - {variant.color}"
+                )
+
+            variants[it.product_variant_id] = variant
+
+        # Tạo order
         order = Order(
             user_id=user_id,
             status="pending",
@@ -27,49 +55,32 @@ class OrderService:
             total_amount=0
         )
         db.add(order)
-        db.commit()
-        db.refresh(order)
+        db.flush()
 
-        total = Decimal(0)
-
+        total = 0
         for it in items:
-            variant = db.query(ProductVariant).filter(ProductVariant.id == it.product_variant_id).first()
-            if not variant:
-                raise HTTPException(404, f"Variant {it.product_variant_id} không tồn tại")
-
-            # --- kiểm kho ---
-            if variant.stock < it.quantity:
-                raise HTTPException(400, f"Hết hàng: {variant.size} - {variant.color}")
-
-            # --- TRỪ KHO ---
+            variant = variants[it.product_variant_id]
             variant.stock -= it.quantity
+            total += variant.price * it.quantity
 
-            # --- GHI LOG ---
-            log = InventoryLog(
-                product_variant_id=variant.id,
-                quantity=-it.quantity,
-                type="order",
-                note=f"Order {order.id}"
-            )
-            db.add(log)
-
-            # --- TẠO ORDER ITEM ---
-            oi = OrderItem(
+            db.add(OrderItem(
                 order_id=order.id,
                 product_variant_id=variant.id,
                 price=variant.price,
                 quantity=it.quantity
-            )
-            db.add(oi)
+            ))
 
-            total += Decimal(variant.price) * it.quantity
+            db.add(InventoryLog(
+                product_variant_id=variant.id,
+                stock=-it.quantity,
+                type="order",
+                note=f"Order #{order.id}"
+            ))
 
-        order.total_amount = total
-
+        order.total_amount = float(total)
         db.commit()
         db.refresh(order)
         return order
-
 
     # ============================
     # LẤY ĐƠN
@@ -80,45 +91,41 @@ class OrderService:
             raise HTTPException(404, "Order not found")
         return order
 
-
     # ============================
-    # HỦY ĐƠN (HOÀN KHO)
+    # HỦY ĐƠN -> HOÀN KHO
     # ============================
-    def cancel_order(self, db: Session, order_id: int, actor_user):
+    def cancel_order(self, db: Session, order_id: int):
         order = self.get_order(db, order_id)
 
-        if order.status == "canceled":
+        if order.status == "cancelled":
             raise HTTPException(400, "Đơn đã hủy trước đó")
 
-        # --- hoàn kho nếu đã trừ ---
         order_items = db.query(OrderItem).filter(OrderItem.order_id == order.id).all()
 
         for oi in order_items:
             variant = db.query(ProductVariant).filter(ProductVariant.id == oi.product_variant_id).first()
             if variant:
                 variant.stock += oi.quantity
-
-                # log
                 log = InventoryLog(
                     product_variant_id=variant.id,
-                    quantity=oi.quantity,
+                    stock=oi.quantity,
                     type="cancel",
                     note=f"Cancel order {order.id}"
                 )
                 db.add(log)
 
-        order.status = "canceled"
+        order.status = "cancelled"
         order.payment_status = "refunded"
 
         db.commit()
         db.refresh(order)
+
         return order
 
-
     # ============================
-    # TRẢ VỀ DỮ LIỆU ĐẸP CHO FRONTEND
+    # FORMAT CHO FRONTEND
     # ============================
-    def get_order_detail_for_fe(self, db: Session, order_id: int):
+    def get_order_detail_for_fe(self, db: Session, order_id: int) -> OrderRead:
         order = self.get_order(db, order_id)
 
         items_raw = (
@@ -130,27 +137,39 @@ class OrderService:
         )
 
         items = []
-        for oi, v, p in items_raw:
-            items.append({
-                "id": oi.id,
-                "product_variant_id": v.id,
-                "quantity": oi.quantity,
-                "price": float(oi.price),
-                "size": v.size,
-                "color": v.color,
-                "product_name": p.name,
-                "product_thumbnail": p.thumbnail if hasattr(p, "thumbnail") else None
-            })
+        for oi, variant, product in items_raw:
+            items.append(OrderItemRead(
+                id=oi.id,
+                product_variant_id=variant.id,
+                quantity=oi.quantity,
+                price=float(oi.price),
+                size=variant.size,
+                color=variant.color,
+                product_name=product.name,
+                product_thumbnail=getattr(product, "thumbnail", None)
+            ))
 
-        return {
-            "id": order.id,
-            "status": order.status,
-            "payment_status": order.payment_status,
-            "payment_method": order.payment_method,
-            "total_amount": float(order.total_amount),
-            "created_at": order.created_at,
-            "items": items
-        }
+        return OrderRead(
+            id=order.id,
+            user_id=order.user_id,
+            status=order.status,
+            payment_status=order.payment_status,
+            payment_method=order.payment_method,
+            total_amount=float(order.total_amount),
+            created_at=order.created_at,
+            items=items
+        )
+
+    # ============================
+    # HOÀN KHO NỘI BỘ
+    # ============================
+    def restore_stock(self, db: Session, order_id: int):
+        items = db.query(OrderItem).filter(OrderItem.order_id == order_id).all()
+        for item in items:
+            variant = db.query(ProductVariant).filter(ProductVariant.id == item.product_variant_id).first()
+            if variant:
+                variant.stock += item.quantity
+        db.commit()
 
 
 order_service = OrderService()

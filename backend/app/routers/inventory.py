@@ -4,13 +4,14 @@ from typing import List
 
 from app.schemas.inventory import InventoryCreate, InventoryRead
 from app.database.session import get_db
-from app.core.security import require_admin
-from app.models.inventory import Inventory
+from app.core.dependencies import require_admin
+
+from app.models.inventory_log import InventoryLog
 from app.models.product_variant import ProductVariant
 
 router = APIRouter(
     prefix="/api/v1/inventory",
-    tags=["Inventory"]
+    tags=["Inventory Log"]
 )
 
 # ===========================
@@ -18,7 +19,7 @@ router = APIRouter(
 # ===========================
 @router.get("/", response_model=List[InventoryRead])
 def get_all_inventory(db: Session = Depends(get_db), admin=Depends(require_admin)):
-    return db.query(Inventory).order_by(Inventory.id.desc()).all()
+    return db.query(InventoryLog).order_by(InventoryLog.id.desc()).all()
 
 
 # ===========================
@@ -26,14 +27,14 @@ def get_all_inventory(db: Session = Depends(get_db), admin=Depends(require_admin
 # ===========================
 @router.get("/{inventory_id}", response_model=InventoryRead)
 def get_inventory(inventory_id: int, db: Session = Depends(get_db), admin=Depends(require_admin)):
-    record = db.query(Inventory).filter(Inventory.id == inventory_id).first()
+    record = db.query(InventoryLog).filter(InventoryLog.id == inventory_id).first()
     if not record:
         raise HTTPException(404, "Inventory record not found")
     return record
 
 
 # ===========================
-# NHẬP KHO (IN)
+# NHẬP KHO  (IN)
 # ===========================
 @router.post("/import/{variant_id}", response_model=InventoryRead)
 def inventory_import(
@@ -49,17 +50,17 @@ def inventory_import(
     if data.type != "IN":
         raise HTTPException(400, "For import stock, type must be 'IN'")
 
-    if data.quantity <= 0:
-        raise HTTPException(400, "Quantity must be > 0")
+    if data.stock <= 0:
+        raise HTTPException(400, "Stock must be > 0")
 
     # tăng tồn kho
-    variant.stock += data.quantity
+    variant.stock += data.stock
     db.add(variant)
 
     # ghi log
-    record = Inventory(
+    record = InventoryLog(
         product_variant_id=variant_id,
-        quantity=data.quantity,
+        stock=data.stock,
         type="IN",
         note=data.note
     )
@@ -67,7 +68,6 @@ def inventory_import(
     db.add(record)
     db.commit()
     db.refresh(record)
-
     return record
 
 
@@ -88,20 +88,20 @@ def inventory_export(
     if data.type != "OUT":
         raise HTTPException(400, "For export stock, type must be 'OUT'")
 
-    if data.quantity <= 0:
-        raise HTTPException(400, "Quantity must be > 0")
+    if data.stock <= 0:
+        raise HTTPException(400, "Stock must be > 0")
 
-    if variant.stock < data.quantity:
+    if variant.stock < data.stock:
         raise HTTPException(400, "Không đủ hàng trong kho")
 
     # giảm tồn kho
-    variant.stock -= data.quantity
+    variant.stock -= data.stock
     db.add(variant)
 
     # ghi log
-    record = Inventory(
+    record = InventoryLog(
         product_variant_id=variant_id,
-        quantity=data.quantity,
+        stock=data.stock,
         type="OUT",
         note=data.note
     )
@@ -109,16 +109,15 @@ def inventory_export(
     db.add(record)
     db.commit()
     db.refresh(record)
-
     return record
 
 
 # ===========================
-# XÓA LOG (OPTIONAL)
+# XÓA LOG
 # ===========================
 @router.delete("/{inventory_id}", status_code=204)
 def delete_inventory(inventory_id: int, db: Session = Depends(get_db), admin=Depends(require_admin)):
-    record = db.query(Inventory).filter(Inventory.id == inventory_id).first()
+    record = db.query(InventoryLog).filter(InventoryLog.id == inventory_id).first()
     if not record:
         raise HTTPException(404, "Inventory record not found")
 

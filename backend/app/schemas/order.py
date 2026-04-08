@@ -7,16 +7,14 @@ from datetime import datetime
 # ITEM CREATE
 # ============================
 class OrderItemCreate(BaseModel):
-    product_variant_id: int
-    quantity: int
-
+    product_variant_id: int = Field(..., gt=0, description="ID biến thể hợp lệ")
+    quantity: int = Field(..., gt=0, description="Số lượng > 0")
 
 # ============================
 # ORDER CREATE
 # ============================
 class OrderCreate(BaseModel):
-    items: List[OrderItemCreate] = Field(default_factory=list)
-
+    items: List[OrderItemCreate] = Field(..., min_items=1)
 
 # ============================
 # ITEM READ (Trả về cho FE)
@@ -27,7 +25,7 @@ class OrderItemRead(BaseModel):
     quantity: int
     price: float
 
-    # bổ sung thông tin để FE hiển thị đẹp
+
     size: Optional[str] = None
     color: Optional[str] = None
     product_name: Optional[str] = None
@@ -41,7 +39,7 @@ class OrderItemRead(BaseModel):
 # ============================
 class OrderRead(BaseModel):
     id: int
-    user_id: int
+    user_id: Optional[int] = None
     status: str
     payment_status: str
     payment_method: Optional[str] = None
